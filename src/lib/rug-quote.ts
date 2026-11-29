@@ -24,7 +24,8 @@ export function rugQuote(input: { shape: string; size: number; length: number; b
   const rawMeters = spiralJuteMeters(equivalentCm);
   const meters = rawMeters * (input.shape === "Овал" ? OVAL_METER_FACTOR : 1);
   const backingCost = input.backing ? 200 : 0;
-  const total = Math.round(meters * JUTE_PRICE_PER_METER) + backingCost;
+  const rawTotal = meters * JUTE_PRICE_PER_METER + backingCost;
+  const total = Math.round(rawTotal / 10) * 10;
   return {
     inRange: rugSizeAllowed(input.shape, input.size, input.length),
     equivalentCm,
