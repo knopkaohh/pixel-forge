@@ -55,8 +55,7 @@ import { isCompleteRuPhone } from "@/lib/phone";
 import { portfolioPhotos, socialLinks } from "@/lib/portfolio";
 import { PhoneInput } from "@/components/phone-input";
 
-const JUTE_PRICE_PER_METER = 65;
-const PATTERN_EXTRA = 360;
+import { JUTE_PRICE_PER_METER, RUG_MAX_CM, RUG_MIN_CM, rugQuote } from "@/lib/rug-quote";
 const formatPrice = (price: number) => `${price.toLocaleString("ru-RU")} ₽`;
 
 
@@ -484,17 +483,10 @@ export function CalculatorPage() {
   const [leadName, setLeadName] = useState("");
   const [leadPhone, setLeadPhone] = useState("");
   const [requestSent, setRequestSent] = useState(false);
-  const calculation = useMemo(() => {
-    const diameterMm = (shape === "Овал" ? (size + length) / 2 : size) * 10;
-    const thicknessMm = 8;
-    const b = thicknessMm / (2 * Math.PI);
-    const theta = Math.PI * diameterMm / thicknessMm;
-    const lengthMeters = (b / 2 * (theta * Math.sqrt(theta * theta + 1) + Math.asinh(theta))) / 1000;
-    const patternCost = pattern === "С узорами" ? PATTERN_EXTRA : 0;
-    const extras = (backing ? 200 : 0) + patternCost;
-    const total = Math.max(2900, Math.round((lengthMeters * JUTE_PRICE_PER_METER + extras) / 100) * 100);
-    return { total, lengthMeters };
-  }, [shape, size, length, pattern, backing]);
+  const calculation = useMemo(
+    () => rugQuote({ shape, size, length, backing }),
+    [shape, size, length, backing],
+  );
 
   return (
     <Page>
@@ -508,7 +500,7 @@ export function CalculatorPage() {
             <h3>Форма</h3>
             <div className="shape-row">{["Круг", "Овал"].map(v => <button onClick={() => setShape(v)} className={shape === v ? "selected" : ""} key={v}><span className={v === "Круг" ? "round" : "oval"} />{v}</button>)}</div>
             <h3>Размеры (см)</h3>
-            <div className="field-grid"><label>Ширина / диаметр<Input type="number" value={size} onChange={e => setSize(Math.min(300, Math.max(40, Number(e.target.value))))} min={40} max={300} /><small>от 40 до 300 см</small></label>{shape === "Овал" && <label>Длина<Input type="number" value={length} onChange={e => setLength(Math.min(400, Math.max(60, Number(e.target.value))))} min={60} max={400} /><small>от 60 до 400 см</small></label>}</div>
+            <div className="field-grid"><label>Ширина / диаметр<Input type="number" value={size} onChange={e => setSize(Number(e.target.value))} min={RUG_MIN_CM} max={RUG_MAX_CM} /><small>от {RUG_MIN_CM} до {RUG_MAX_CM} см</small></label>{shape === "Овал" && <label>Длина<Input type="number" value={length} onChange={e => setLength(Number(e.target.value))} min={RUG_MIN_CM} max={RUG_MAX_CM} /><small>от {RUG_MIN_CM} до {RUG_MAX_CM} см</small></label>}</div>{!calculation.inRange && <p className="calc-limit">Такой размер не шьём. Берём ковры от {RUG_MIN_CM} до {RUG_MAX_CM} см по каждой стороне.</p>}
             <h3>Материал</h3>
             <div className="choice-row option-choices"><button className="selected" type="button">Натуральный джут</button></div>
             <h3>Рисунок</h3>
@@ -520,11 +512,11 @@ export function CalculatorPage() {
             <label className="calc-check"><Checkbox defaultChecked />Я согласен с отклонением готового изделия ± 2 см</label>
           </div>
           <aside className="estimate-card">
-            <p>Примерная стоимость</p><strong>{calculation.total.toLocaleString("ru-RU")} ₽</strong><div className="estimate-spec"><span>Ковёр</span><span>{shape}</span><span>{shape === "Овал" ? `${size} × ${length} см` : `Ø ${size} см`}</span><span>Натуральный джут</span><span>{pattern}</span>{backing && <span>Антискользящее покрытие</span>}</div><div className="estimate-lead"><Input value={leadName} onChange={e => setLeadName(e.target.value)} placeholder="Ваше имя" /><PhoneInput value={leadPhone} onValueChange={setLeadPhone} /></div><Button disabled={!leadName || !isCompleteRuPhone(leadPhone) || requestSent} onClick={async () => { const response = await fetch("/api/requests", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "calculator", contact: { name: leadName, phone: leadPhone }, calculation: { shape, size, length, material: "Натуральный джут", pattern, color: "Натуральный", backing, ...calculation } }) }); setRequestSent(response.ok); }}>{requestSent ? "Заявка отправлена" : "Отправить заявку"} <ArrowRight /></Button><Image src="/images/products/w014/1.jpg" alt="Круглый джутовый ковёр" width={420} height={420} />
+            <p>Примерная стоимость</p><strong>{calculation.inRange ? `${calculation.total.toLocaleString("ru-RU")} ₽` : "—"}</strong>{calculation.inRange ? <span className="estimate-meters">{calculation.meters.toLocaleString("ru-RU", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} м × {JUTE_PRICE_PER_METER} ₽{shape === "Овал" ? " · овал +15%" : ""}</span> : <span className="calc-limit">Нужен размер от {RUG_MIN_CM} до {RUG_MAX_CM} см</span>}<div className="estimate-spec"><span>Ковёр</span><span>{shape}</span><span>{shape === "Овал" ? `${size} × ${length} см` : `Ø ${size} см`}</span><span>Натуральный джут</span><span>{pattern}</span>{backing && <span>Антискользящее покрытие</span>}</div><div className="estimate-lead"><Input value={leadName} onChange={e => setLeadName(e.target.value)} placeholder="Ваше имя" /><PhoneInput value={leadPhone} onValueChange={setLeadPhone} /></div><Button disabled={!calculation.inRange || !leadName || !isCompleteRuPhone(leadPhone) || requestSent} onClick={async () => { const response = await fetch("/api/requests", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "calculator", contact: { name: leadName, phone: leadPhone }, calculation: { shape, size, length, material: "Натуральный джут", pattern, color: "Натуральный", backing, ...calculation } }) }); setRequestSent(response.ok); }}>{requestSent ? "Заявка отправлена" : "Отправить заявку"} <ArrowRight /></Button><Image src="/images/products/w014/1.jpg" alt="Круглый джутовый ковёр" width={420} height={420} />
           </aside>
         </div>
       </section>
-      <section className="shell how"><h2>Как это работает?</h2><div>{["Выберите форму ковра", "Укажите желаемые размеры", "Получите расчёт и оставьте заявку"].map((t, i) => <article key={t}><b>0{i + 1}</b><span>{t}</span></article>)}</div><p>Для овала расчёт ведётся по усреднённому диаметру.</p></section>
+      <section className="shell how"><h2>Как это работает?</h2><div>{["Выберите форму ковра", "Укажите желаемые размеры", "Получите расчёт и оставьте заявку"].map((t, i) => <article key={t}><b>0{i + 1}</b><span>{t}</span></article>)}</div><p>Круг считаем спиралью джута толщиной 8 мм от центра. Для овала берём среднее двух сторон и добавляем 15% — на него уходит больше каната. Шьём от {RUG_MIN_CM} до {RUG_MAX_CM} см.</p></section>
     </Page>
   );
 }
