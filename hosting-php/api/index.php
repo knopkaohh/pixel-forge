@@ -5,12 +5,13 @@ declare(strict_types=1);
 header("Content-Type: application/json; charset=utf-8");
 
 $config = require dirname(__DIR__) . "/config.php";
+require __DIR__ . "/ozon.php";
 $root = dirname(__DIR__);
 $storeFile = $root . "/data/admin-store.json";
 $catalogFile = $root . "/data/catalog.json";
 
 const COOKIE = "mj_admin";
-const ORDER_STATUSES = ["Новый", "В обработке", "Отправлен", "Доставлен"];
+const ORDER_STATUSES = ["Новый", "Оплачен", "В обработке", "Отправлен", "Доставлен"];
 
 $path = parse_url($_SERVER["REQUEST_URI"] ?? "/", PHP_URL_PATH) ?: "/";
 $path = rtrim($path, "/") ?: "/";
@@ -57,6 +58,7 @@ function normalize_status(string $status): string
 {
     if ($status === "Доставлен" || $status === "Закрыта") return "Доставлен";
     if ($status === "Отправлен") return "Отправлен";
+    if ($status === "Оплачен") return "Оплачен";
     if ($status === "Новый" || $status === "Новая") return "Новый";
     return "В обработке";
 }
@@ -683,6 +685,15 @@ if ($path === "/api/requests" && $method === "POST") {
         send_json(["ok" => false, "error" => "Некорректный запрос"], 400);
     }
     $item = inbox_from_payload($payload);
+    $payUrl = "";
+    if ($item && ($item["kind"] ?? "") === "order") {
+        $payment = ozon_payment_for_order($config, is_array($item["payload"] ?? null) ? $item["payload"] : []);
+        if ($payment["payUrl"] !== "") {
+            $item["payUrl"] = $payment["payUrl"];
+            $item["ozonOrderId"] = $payment["ozonOrderId"];
+            $payUrl = $payment["payUrl"];
+        }
+    }
     if ($item) {
         with_store($storeFile, function (&$store) use ($item) {
             array_unshift($store["inbox"], $item);
@@ -701,7 +712,25 @@ if ($path === "/api/requests" && $method === "POST") {
         $ok = @file_get_contents($webhook, false, $ctx);
         if ($ok === false) send_json(["ok" => false, "error" => "Webhook rejected request"], 502);
     }
-    send_json(["ok" => true, "forwarded" => (bool) $webhook, "id" => $item["id"] ?? null]);
+    send_json(["ok" => true, "forwarded" => (bool) $webhook, "id" => is_array($item) ? ($item["id"] ?? null) : null, "payUrl" => $payUrl]);
+}
+
+if ($path === "/api/ozon-pay" && $method === "POST") {
+    $notification = json_body();
+    $extId = ozon_ext_id($notification);
+    if (ozon_is_paid($config, $extId)) {
+        with_store($storeFile, function (&$store) use ($extId) {
+            foreach ($store["inbox"] as &$item) {
+                if (($item["id"] ?? "") !== $extId) continue;
+                $item["status"] = "Оплачен";
+                $item["unread"] = true;
+                $item["updatedAt"] = (new DateTimeImmutable("now", new DateTimeZone("UTC")))->format("Y-m-d\TH:i:s.v\Z");
+                break;
+            }
+            unset($item);
+        });
+    }
+    send_json(["ok" => true]);
 }
 
 if ($path === "/api/order-pay" && $method === "GET") {
@@ -709,13 +738,15 @@ if ($path === "/api/order-pay" && $method === "GET") {
     if ($id === "") send_json(["ok" => false], 400);
     $store = read_store($storeFile);
     $payUrl = "";
+    $status = "";
     foreach ($store["inbox"] as $item) {
         if (($item["id"] ?? "") === $id) {
             $payUrl = is_string($item["payUrl"] ?? null) ? $item["payUrl"] : "";
+            $status = is_string($item["status"] ?? null) ? $item["status"] : "";
             break;
         }
     }
-    send_json(["ok" => true, "payUrl" => $payUrl]);
+    send_json(["ok" => true, "payUrl" => $payUrl, "status" => $status]);
 }
 
 if ($path === "/api/pay-urls" && $method === "GET") {

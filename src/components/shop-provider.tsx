@@ -41,6 +41,7 @@ type ShopContextValue = {
   toggleFavorite: (product: ShopProduct) => void;
   isFavorite: (id: string) => boolean;
   createOrder: (customer: Order["customer"]) => Order;
+  clearCart: () => void;
 };
 
 const ShopContext = createContext<ShopContextValue | null>(null);
@@ -119,8 +120,10 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         customer,
       };
       setOrders(current => [order, ...current]);
-      setCart([]);
       return order;
+    },
+    clearCart() {
+      setCart([]);
     },
   }), [cart, favorites, orders]);
 

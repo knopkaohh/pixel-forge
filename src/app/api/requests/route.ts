@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { inboxFromPayload } from "@/lib/admin/inbox";
 import { withStore } from "@/lib/admin/store";
+import { createOzonPayment } from "@/lib/ozon-pay";
 
 export async function POST(request: NextRequest) {
   try {
@@ -10,6 +11,15 @@ export async function POST(request: NextRequest) {
     }
 
     const item = inboxFromPayload(payload);
+    let payUrl = "";
+    if (item?.kind === "order") {
+      const payment = await createOzonPayment(item.payload);
+      if (payment.payUrl) {
+        item.payUrl = payment.payUrl;
+        item.payload = { ...item.payload, ozonOrderId: payment.ozonOrderId };
+        payUrl = payment.payUrl;
+      }
+    }
     if (item) {
       await withStore(store => {
         store.inbox.unshift(item);
@@ -28,7 +38,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    return NextResponse.json({ ok: true, forwarded: Boolean(webhook), id: item?.id });
+    return NextResponse.json({ ok: true, forwarded: Boolean(webhook), id: item?.id, payUrl });
   } catch {
     return NextResponse.json({ ok: false, error: "Не удалось обработать запрос" }, { status: 400 });
   }
