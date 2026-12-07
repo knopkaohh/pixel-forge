@@ -36,6 +36,9 @@ cp -a "$ROOT/out/." "$DEST/"
 cp -a "$ROOT/hosting-php/api" "$DEST/api"
 cp -a "$ROOT/hosting-php/data" "$DEST/data"
 cp "$ROOT/hosting-php/config.php" "$DEST/config.php"
+if [ -f "$ROOT/hosting-php/config.local.json" ]; then
+  cp "$ROOT/hosting-php/config.local.json" "$DEST/config.local.json"
+fi
 cp "$ROOT/hosting-php/.htaccess" "$DEST/.htaccess"
 cp "$ROOT/hosting-php/router.php" "$DEST/router.php"
 cp "$ROOT/hosting-php/КАК-ЗАПУСТИТЬ.txt" "$DEST/КАК-ЗАПУСТИТЬ.txt"

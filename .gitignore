@@ -41,6 +41,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# Ozon Pay keys. Never commit.
+/hosting-php/config.local.json
+
 # admin runtime store
 /data/*.json
 /public/uploads/*
