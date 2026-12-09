@@ -3,43 +3,52 @@
 function telegram_api(string $token, string $method, array $body = []): array
 {
     if ($token === "") return [];
-    $url = "https://api.telegram.org/bot" . $token . "/" . $method;
     $payload = $body === [] ? "" : json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    $raw = "";
-    if (function_exists("curl_init")) {
-        $ch = curl_init($url);
-        $options = [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CONNECTTIMEOUT => 5,
-            CURLOPT_TIMEOUT => 8,
-            CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
-            CURLOPT_HTTPHEADER => ["Content-Type: application/json"],
-        ];
-        if ($payload !== "") {
-            $options[CURLOPT_POST] = true;
-            $options[CURLOPT_POSTFIELDS] = $payload;
-        }
-        curl_setopt_array($ch, $options);
-        $result = curl_exec($ch);
-        curl_close($ch);
-        if (is_string($result) && $result !== "") $raw = $result;
-    }
-    if ($raw === "") {
-        $context = stream_context_create([
-            "http" => [
-                "method" => $payload === "" ? "GET" : "POST",
-                "header" => "Content-Type: application/json\r\n",
-                "content" => $payload,
-                "timeout" => 8,
-                "ignore_errors" => true,
-            ],
-            "socket" => ["bindto" => "0.0.0.0:0"],
-        ]);
-        $fallback = @file_get_contents($url, false, $context);
-        if (is_string($fallback)) $raw = $fallback;
-    }
-    $parsed = json_decode($raw, true);
+    // The host's DNS for api.telegram.org does not connect. Talk to the IPv4 address directly.
+    $raw = telegram_https("149.154.166.110", $token, $method, $payload);
+    $parsed = is_string($raw) ? json_decode($raw, true) : null;
     return is_array($parsed) ? $parsed : [];
+}
+
+function telegram_https(string $ip, string $token, string $method, string $payload): ?string
+{
+    $context = stream_context_create([
+        "ssl" => [
+            "peer_name" => "api.telegram.org",
+            "SNI_enabled" => true,
+            "verify_peer" => true,
+            "verify_peer_name" => true,
+        ],
+    ]);
+    $errno = 0;
+    $error = "";
+    $socket = @stream_socket_client("tls://{$ip}:443", $errno, $error, 4, STREAM_CLIENT_CONNECT, $context);
+    if (!$socket) return null;
+    stream_set_timeout($socket, 4);
+    $head = ($payload === "" ? "GET" : "POST") . " /bot{$token}/{$method} HTTP/1.1\r\n";
+    $head .= "Host: api.telegram.org\r\nContent-Type: application/json\r\nConnection: close\r\n";
+    if ($payload !== "") $head .= "Content-Length: " . strlen($payload) . "\r\n";
+    fwrite($socket, $head . "\r\n" . $payload);
+    $raw = stream_get_contents($socket);
+    fclose($socket);
+    if (!is_string($raw) || !str_contains($raw, "\r\n\r\n")) return "";
+    [$headers, $body] = explode("\r\n\r\n", $raw, 2);
+    if (stripos($headers, "transfer-encoding: chunked") !== false) $body = telegram_unchunk($body);
+    return $body;
+}
+
+function telegram_unchunk(string $body): string
+{
+    $out = "";
+    while ($body !== "") {
+        $break = strpos($body, "\r\n");
+        if ($break === false) break;
+        $size = hexdec(trim(substr($body, 0, $break)));
+        if ($size === 0) break;
+        $out .= substr($body, $break + 2, $size);
+        $body = substr($body, $break + 2 + $size + 2);
+    }
+    return $out;
 }
 
 function telegram_find_chat(string $token): string
@@ -111,25 +120,26 @@ function telegram_text(array $item): string
     ]));
 }
 
-function telegram_notify(array $config, array $item): void
+function telegram_notify(array $config, array $item): bool
 {
     $text = telegram_text($item);
     $subject = kind_subject($item);
     $headers = "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nFrom: Мэри Джут <noreply@mary-jute.ru>\r\n";
     @mail("meryjute@bk.ru", "=?UTF-8?B?" . base64_encode($subject) . "?=", $text, $headers);
     $token = text($config["telegram_bot_token"] ?? "");
-    if ($token === "") return;
+    if ($token === "") return false;
     $chat = text($config["telegram_chat_id"] ?? "");
     if ($chat === "") {
         $chat = telegram_find_chat($token);
         if ($chat !== "") telegram_remember_chat($chat);
     }
-    if ($chat === "") return;
-    telegram_api($token, "sendMessage", [
+    if ($chat === "") return false;
+    $result = telegram_api($token, "sendMessage", [
         "chat_id" => $chat,
         "text" => $text,
         "disable_web_page_preview" => true,
     ]);
+    return ($result["ok"] ?? false) === true;
 }
 
 function kind_subject(array $item): string

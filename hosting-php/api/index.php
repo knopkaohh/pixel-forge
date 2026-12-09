@@ -714,23 +714,8 @@ if ($path === "/api/requests" && $method === "POST") {
         $ok = @file_get_contents($webhook, false, $ctx);
         if ($ok === false) send_json(["ok" => false, "error" => "Webhook rejected request"], 502);
     }
-    $response = ["ok" => true, "forwarded" => (bool) $webhook, "id" => is_array($item) ? ($item["id"] ?? null) : null, "payUrl" => $payUrl];
-    if (!$item) send_json($response);
-    ignore_user_abort(true);
-    http_response_code(200);
-    header("Content-Type: application/json; charset=utf-8");
-    header("Connection: close");
-    $json = json_encode($response, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    header("Content-Length: " . strlen($json));
-    echo $json;
-    if (function_exists("fastcgi_finish_request")) {
-        fastcgi_finish_request();
-    } else {
-        while (ob_get_level() > 0) @ob_end_flush();
-        @flush();
-    }
-    telegram_notify($config, $item);
-    exit;
+    $telegram = is_array($item) ? telegram_notify($config, $item) : false;
+    send_json(["ok" => true, "forwarded" => (bool) $webhook, "id" => is_array($item) ? ($item["id"] ?? null) : null, "payUrl" => $payUrl, "telegram" => $telegram]);
 }
 
 if ($path === "/api/order-status" && $method === "POST") {
