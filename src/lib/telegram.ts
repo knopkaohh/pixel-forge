@@ -25,12 +25,13 @@ async function telegramApi(token: string, method: string, body?: Record<string, 
     method: body ? "POST" : "GET",
     headers: body ? { "Content-Type": "application/json" } : undefined,
     body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(4000),
   });
   return response.json().catch(() => ({})) as Promise<Record<string, unknown>>;
 }
 
 async function findChat(token: string) {
-  const data = await telegramApi(token, "getUpdates");
+  const data = await telegramApi(token, "getUpdates?timeout=0");
   const updates = Array.isArray(data.result) ? data.result as Record<string, unknown>[] : [];
   let chat = "";
   for (const update of updates) {

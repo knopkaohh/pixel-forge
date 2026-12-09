@@ -35,6 +35,7 @@ type ShopContextValue = {
   orders: Order[];
   cartCount: number;
   cartTotal: number;
+  cartPulse: number;
   addToCart: (product: ShopProduct, quantity?: number) => void;
   removeFromCart: (id: string) => void;
   updateQuantity: (id: string, quantity: number) => void;
@@ -62,6 +63,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   const [favorites, setFavorites] = useState<ShopProduct[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [ready, setReady] = useState(false);
+  const [cartPulse, setCartPulse] = useState(0);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -89,6 +91,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     orders,
     cartCount: cart.reduce((sum, item) => sum + item.quantity, 0),
     cartTotal: cart.reduce((sum, item) => sum + item.price * item.quantity, 0),
+    cartPulse,
     addToCart(product, quantity = 1) {
       setCart(current => {
         const existing = current.find(item => item.id === product.id);
@@ -96,6 +99,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
           ? current.map(item => item.id === product.id ? { ...item, quantity: item.quantity + quantity } : item)
           : [...current, { ...product, quantity }];
       });
+      setCartPulse(current => current + 1);
     },
     removeFromCart(id) {
       setCart(current => current.filter(item => item.id !== id));
@@ -129,7 +133,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     updateOrderStatus(id, status) {
       setOrders(current => current.map(order => order.id === id && order.status !== status ? { ...order, status } : order));
     },
-  }), [cart, favorites, orders]);
+  }), [cart, favorites, orders, cartPulse]);
 
   return <ShopContext.Provider value={value}>{children}</ShopContext.Provider>;
 }

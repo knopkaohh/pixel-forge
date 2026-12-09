@@ -102,7 +102,10 @@ h1, h2, h3, .brand { font-family: "Playfair Display", Georgia, serif; font-weigh
 .product-card h3 { font: 15px Arial; margin: 14px 0 10px; }
 .product-bottom { display: flex; align-items:center; justify-content:space-between; }
 .product-bottom strong { font-size: 14px; }
-.product-bottom button { width: 30px; height: 30px; border: 0; background:var(--green); color:white; display:grid; place-items:center; border-radius: 50%; font-size: 9px; }
+.product-bottom button { width: 30px; height: 30px; border: 0; background:var(--green); color:white; display:grid; place-items:center; border-radius: 50%; font-size: 9px; transition: transform .2s ease, background .2s ease; }
+.product-bottom button.added { background:#2f6b45; transform: scale(1.08); }
+.header-icon.bag.bump { animation: bag-pop .45s ease; }
+@keyframes bag-pop { 40% { transform: scale(1.22); } 100% { transform: scale(1); } }
 .product-bottom button span { display:none; }
 .product-bottom svg { width:14px; }
 .promo { height: 250px; position:relative; color:white; overflow:hidden; display:flex; align-items:center; margin-bottom: 60px; }
@@ -151,9 +154,8 @@ h1, h2, h3, .brand { font-family: "Playfair Display", Georgia, serif; font-weigh
 .catalog-toolbar svg { width:13px; }
 .catalog-products { grid-template-columns:repeat(3,1fr); row-gap:38px; }
 .catalog-products .product-image { height:auto; }
-.catalog-products .product-bottom button { width:auto; min-width:96px; border-radius:2px; padding:0 14px; }
-.catalog-products .product-bottom button svg { display:none; }
-.catalog-products .product-bottom button span { display:inline; }
+.catalog-products .product-bottom button { width:34px; min-width:34px; height:34px; border-radius:50%; padding:0; }
+.catalog-products .product-bottom button svg { display:block; width:14px; }
 .catalog-cta { height:270px; position:relative; overflow:hidden; display:flex; justify-content:flex-end; align-items:center; }
 .catalog-cta:after { content:""; position:absolute; inset:0; background:linear-gradient(90deg,transparent,#f3ede3 70%); }
 .catalog-cta img { object-position:left 60%; }
@@ -221,6 +223,7 @@ h1, h2, h3, .brand { font-family: "Playfair Display", Georgia, serif; font-weigh
 .buy-row { display:flex; gap:12px; margin:30px 0; }
 .buy-row .counter { margin:0; }
 .buy-row > button { height:44px; flex:1; border-radius:2px; }
+.buy-row > button.added { background:#2f6b45 !important; }
 .mini-benefits { border-top:1px solid var(--line); padding-top:22px; display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
 .mini-benefits span { font-size:9px; display:flex; flex-direction:column; align-items:center; text-align:center; gap:5px; }
 .mini-benefits svg { width:21px; color:var(--green); }

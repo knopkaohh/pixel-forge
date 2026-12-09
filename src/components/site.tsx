@@ -70,7 +70,14 @@ function Logo() {
 
 export function Header() {
   const [open, setOpen] = useState(false);
-  const { cartCount, favorites } = useShop();
+  const { cartCount, favorites, cartPulse } = useShop();
+  const [bagBump, setBagBump] = useState(false);
+  useEffect(() => {
+    if (!cartPulse) return;
+    setBagBump(true);
+    const timer = window.setTimeout(() => setBagBump(false), 450);
+    return () => window.clearTimeout(timer);
+  }, [cartPulse]);
   const nav = [
     ["Каталог", "/catalog"],
     ["О нас", "/about"],
@@ -120,7 +127,7 @@ export function Header() {
             <a className="phone" href={PHONE_HREF}>{PHONE_DISPLAY}</a>
             <Link className="header-icon fav" href="/favorites" aria-label="Избранное"><Heart />{favorites.length > 0 && <i>{favorites.length}</i>}</Link>
             <Link className="header-icon" href="/account" aria-label="Личный кабинет"><UserRound /></Link>
-            <Link className="header-icon bag" href="/cart" aria-label="Корзина"><ShoppingBag />{cartCount > 0 && <i>{cartCount}</i>}</Link>
+            <Link className={`header-icon bag${bagBump ? " bump" : ""}`} href="/cart" aria-label="Корзина"><ShoppingBag />{cartCount > 0 && <i>{cartCount}</i>}</Link>
             <a className="header-icon phone-link" href={PHONE_HREF} aria-label="Позвонить"><Phone /></a>
             <button className="mobile-menu" onClick={() => setOpen(true)} aria-label="Открыть меню"><Menu /></button>
           </div>
@@ -213,7 +220,7 @@ function ProductCard({ product = products[0] }: { product?: CatalogProduct }) {
         <p>{soon ? "Коллекция готовится к публикации" : product.onOrder ? "Натуральный джут · под заказ" : "Натуральный джут · в наличии"}</p>
         <div className="product-bottom">
           {soon ? <strong>Скоро в каталоге</strong> : <strong>{formatPrice(price)}</strong>}
-          {!soon && <button onClick={() => { addToCart(toCartItem(product)); setAdded(true); }}><span>{added ? "Добавлено" : "В корзину"}</span><ShoppingBag /></button>}
+          {!soon && <button className={added ? "added" : ""} aria-label={added ? "Добавлено в корзину" : "В корзину"} onClick={() => { addToCart(toCartItem(product)); setAdded(true); }}>{added ? <Check /> : <ShoppingBag />}</button>}
         </div>
       </div>
     </article>
@@ -481,7 +488,7 @@ export function CalculatorPage() {
   const [backing, setBacking] = useState(false);
   const [leadName, setLeadName] = useState("");
   const [leadPhone, setLeadPhone] = useState("");
-  const [requestSent, setRequestSent] = useState(false);
+  const [requestState, setRequestState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const sizeNumber = size === "" ? 0 : size;
   const lengthNumber = length === "" ? 0 : length;
   const calculation = useMemo(
@@ -516,7 +523,7 @@ export function CalculatorPage() {
             <label className="calc-check"><Checkbox defaultChecked />Я согласен с отклонением готового изделия ± 2 см</label>
           </div>
           <aside className="estimate-card">
-            <p>Примерная стоимость</p><strong>{calculation.inRange ? `${calculation.total.toLocaleString("ru-RU")} ₽` : "—"}</strong>{!calculation.inRange && <span className="calc-limit">Нужен размер от {RUG_MIN_CM} до {RUG_MAX_CM} см</span>}<div className="estimate-spec"><span>Ковёр</span><span>{shape}</span><span>{shape === "Овал" ? `${size === "" ? "—" : size} × ${length === "" ? "—" : length} см` : `Ø ${size === "" ? "—" : size} см`}</span><span>Натуральный джут</span>{backing && <span>Антискользящее покрытие</span>}</div><div className="estimate-lead"><Input value={leadName} onChange={e => setLeadName(e.target.value)} placeholder="Ваше имя" /><PhoneInput value={leadPhone} onValueChange={setLeadPhone} /></div><Button disabled={!calculation.inRange || !leadName || !isCompleteRuPhone(leadPhone) || requestSent} onClick={async () => { const response = await fetch("/api/requests", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "calculator", contact: { name: leadName, phone: leadPhone }, calculation: { shape, size: sizeNumber, length: lengthNumber, material: "Натуральный джут", color: "Натуральный", backing, ...calculation } }) }); setRequestSent(response.ok); }}>{requestSent ? "Заявка отправлена" : "Отправить заявку"} <ArrowRight /></Button><Image src="/images/products/w014/1.jpg" alt="Круглый джутовый ковёр" width={420} height={420} />
+            <p>Примерная стоимость</p><strong>{calculation.inRange ? `${calculation.total.toLocaleString("ru-RU")} ₽` : "—"}</strong>{!calculation.inRange && <span className="calc-limit">Нужен размер от {RUG_MIN_CM} до {RUG_MAX_CM} см</span>}<div className="estimate-spec"><span>Ковёр</span><span>{shape}</span><span>{shape === "Овал" ? `${size === "" ? "—" : size} × ${length === "" ? "—" : length} см` : `Ø ${size === "" ? "—" : size} см`}</span><span>Натуральный джут</span>{backing && <span>Антискользящее покрытие</span>}</div><div className="estimate-lead"><Input value={leadName} onChange={e => setLeadName(e.target.value)} placeholder="Ваше имя" /><PhoneInput value={leadPhone} onValueChange={setLeadPhone} /></div><Button disabled={!calculation.inRange || !leadName || !isCompleteRuPhone(leadPhone) || requestState === "sending" || requestState === "sent"} onClick={async () => { setRequestState("sending"); try { const response = await fetch("/api/requests", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "calculator", contact: { name: leadName, phone: leadPhone }, calculation: { shape, size: sizeNumber, length: lengthNumber, material: "Натуральный джут", color: "Натуральный", backing, ...calculation } }) }); setRequestState(response.ok ? "sent" : "error"); } catch { setRequestState("error"); } }}>{requestState === "sending" ? "Отправляем..." : requestState === "sent" ? "Заявка отправлена" : "Отправить заявку"} <ArrowRight /></Button>{requestState === "error" && <p className="calc-limit">Не удалось отправить. Проверьте интернет и нажмите ещё раз.</p>}<Image src="/images/products/w014/1.jpg" alt="Круглый джутовый ковёр" width={420} height={420} />
           </aside>
         </div>
       </section>
@@ -616,7 +623,7 @@ export function ProductPage({ slug }: { slug: string }) {
                 <span>{qty}</span>
                 <button onClick={() => setQty(qty + 1)}><Plus /></button>
               </div>
-              <Button onClick={() => { addToCart(toCartItem(product, undefined, rugBacking && backing), qty); setAdded(true); }}>{added ? "Товар в корзине" : "В корзину"} <ShoppingBag /></Button>
+              <Button className={added ? "added" : ""} onClick={() => { addToCart(toCartItem(product, undefined, rugBacking && backing), qty); setAdded(true); }}>{added ? "Добавлено" : "В корзину"} {added ? <Check /> : <ShoppingBag />}</Button>
             </div>
           )}
           <div className="mini-benefits"><span><PackageCheck />Быстрая доставка</span><span><Sparkles />Натуральный джут</span><span><Truck />Возможен возврат</span></div>
@@ -785,7 +792,7 @@ function InfoHero({ title, subtitle, image = "/images/hero-dining.png", imagePos
 export function DeliveryPage() {
   return (
     <Page>
-      <InfoHero title="Доставка" subtitle="По Ульяновску привозим бесплатно, по России — до пункта выдачи или курьером" image="/images/interiors/06-bedroom.jpg" imagePosition="center 78%" />
+      <InfoHero title="Доставка" subtitle="По Ульяновску привозим бесплатно, по России — до пункта выдачи или курьером" image="/images/about/home.jpg" imagePosition="center 58%" />
       <section className="shell info-layout delivery-page">
         <div className="info-main">
           <p className="eyebrow">Сразу по делу</p>
@@ -888,7 +895,7 @@ export function CustomPage() {
 export function PaymentPage() {
   return (
     <Page>
-      <InfoHero title="Оплата" subtitle="Корзина, доставка и оплата онлайн" image="/images/interiors/01-kover-150.jpg" imagePosition="center 62%" />
+      <InfoHero title="Оплата" subtitle="Корзина, доставка и оплата онлайн" image="/images/about/home.jpg" imagePosition="center 58%" />
       <section className="shell payment-section">
         <div>
           <p className="eyebrow">Как это устроено</p>

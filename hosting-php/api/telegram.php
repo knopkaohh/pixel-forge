@@ -8,7 +8,7 @@ function telegram_api(string $token, string $method, array $body = []): array
             "method" => $body === [] ? "GET" : "POST",
             "header" => "Content-Type: application/json\r\n",
             "content" => $body === [] ? "" : json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-            "timeout" => 12,
+            "timeout" => 4,
             "ignore_errors" => true,
         ],
     ]);
@@ -19,7 +19,7 @@ function telegram_api(string $token, string $method, array $body = []): array
 
 function telegram_find_chat(string $token): string
 {
-    $data = telegram_api($token, "getUpdates");
+    $data = telegram_api($token, "getUpdates?timeout=0");
     $chat = "";
     foreach (($data["result"] ?? []) as $update) {
         if (!is_array($update)) continue;
