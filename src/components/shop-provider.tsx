@@ -42,6 +42,7 @@ type ShopContextValue = {
   isFavorite: (id: string) => boolean;
   createOrder: (customer: Order["customer"]) => Order;
   clearCart: () => void;
+  updateOrderStatus: (id: string, status: string) => void;
 };
 
 const ShopContext = createContext<ShopContextValue | null>(null);
@@ -124,6 +125,9 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     },
     clearCart() {
       setCart([]);
+    },
+    updateOrderStatus(id, status) {
+      setOrders(current => current.map(order => order.id === id && order.status !== status ? { ...order, status } : order));
     },
   }), [cart, favorites, orders]);
 

@@ -6,12 +6,13 @@ header("Content-Type: application/json; charset=utf-8");
 
 $config = require dirname(__DIR__) . "/config.php";
 require __DIR__ . "/ozon.php";
+require __DIR__ . "/telegram.php";
 $root = dirname(__DIR__);
 $storeFile = $root . "/data/admin-store.json";
 $catalogFile = $root . "/data/catalog.json";
 
 const COOKIE = "mj_admin";
-const ORDER_STATUSES = ["Новый", "Оплачен", "В обработке", "Отправлен", "Доставлен"];
+const ORDER_STATUSES = ["Новый", "Оплачен", "Отмена", "В обработке", "Отправлен", "Доставлен"];
 
 $path = parse_url($_SERVER["REQUEST_URI"] ?? "/", PHP_URL_PATH) ?: "/";
 $path = rtrim($path, "/") ?: "/";
@@ -58,7 +59,8 @@ function normalize_status(string $status): string
 {
     if ($status === "Доставлен" || $status === "Закрыта") return "Доставлен";
     if ($status === "Отправлен") return "Отправлен";
-    if ($status === "Оплачен") return "Оплачен";
+    if ($status === "Оплачен" || $status === "Оплачено") return "Оплачен";
+    if ($status === "Отмена") return "Отмена";
     if ($status === "Новый" || $status === "Новая") return "Новый";
     return "В обработке";
 }
@@ -698,6 +700,7 @@ if ($path === "/api/requests" && $method === "POST") {
         with_store($storeFile, function (&$store) use ($item) {
             array_unshift($store["inbox"], $item);
         });
+        telegram_notify($config, $item);
     }
     $webhook = $config["webhook"] ?? "";
     if ($webhook) {
@@ -713,6 +716,35 @@ if ($path === "/api/requests" && $method === "POST") {
         if ($ok === false) send_json(["ok" => false, "error" => "Webhook rejected request"], 502);
     }
     send_json(["ok" => true, "forwarded" => (bool) $webhook, "id" => is_array($item) ? ($item["id"] ?? null) : null, "payUrl" => $payUrl]);
+}
+
+if ($path === "/api/order-status" && $method === "POST") {
+    $body = json_body();
+    $ids = [];
+    foreach (($body["ids"] ?? []) as $rawId) {
+        $id = text($rawId);
+        if ($id !== "") $ids[] = $id;
+    }
+    $labels = [];
+    with_store($storeFile, function (&$store) use ($config, $ids, &$labels) {
+        foreach ($ids as $id) {
+            $stored = "";
+            foreach ($store["inbox"] as $index => $item) {
+                if (($item["id"] ?? "") !== $id || ($item["kind"] ?? "") !== "order") continue;
+                $fresh = ozon_stored_status($config, $id);
+                if ($fresh !== "") {
+                    $store["inbox"][$index]["status"] = $fresh;
+                    $store["inbox"][$index]["updatedAt"] = (new DateTimeImmutable("now", new DateTimeZone("UTC")))->format("Y-m-d\TH:i:s.v\Z");
+                    $stored = $fresh;
+                } else {
+                    $stored = (string) ($item["status"] ?? "");
+                }
+                break;
+            }
+            $labels[$id] = payment_label($stored);
+        }
+    });
+    send_json(["ok" => true, "statuses" => (object) $labels]);
 }
 
 if ($path === "/api/ozon-pay" && $method === "POST") {

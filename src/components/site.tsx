@@ -476,17 +476,23 @@ export function CatalogPage({ initialCategory = "Все", categorySlug = "" }: {
 
 export function CalculatorPage() {
   const [shape, setShape] = useState("Круг");
-  const [size, setSize] = useState(100);
-  const [length, setLength] = useState(140);
-  const [pattern, setPattern] = useState("С узорами");
+  const [size, setSize] = useState<number | "">(100);
+  const [length, setLength] = useState<number | "">(140);
   const [backing, setBacking] = useState(false);
   const [leadName, setLeadName] = useState("");
   const [leadPhone, setLeadPhone] = useState("");
   const [requestSent, setRequestSent] = useState(false);
+  const sizeNumber = size === "" ? 0 : size;
+  const lengthNumber = length === "" ? 0 : length;
   const calculation = useMemo(
-    () => rugQuote({ shape, size, length, backing }),
-    [shape, size, length, backing],
+    () => rugQuote({ shape, size: sizeNumber, length: lengthNumber, backing }),
+    [shape, sizeNumber, lengthNumber, backing],
   );
+  function readCentimeters(value: string): number | "" {
+    if (value.trim() === "") return "";
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : "";
+  }
 
   return (
     <Page>
@@ -500,11 +506,9 @@ export function CalculatorPage() {
             <h3>Форма</h3>
             <div className="shape-row">{["Круг", "Овал"].map(v => <button onClick={() => setShape(v)} className={shape === v ? "selected" : ""} key={v}><span className={v === "Круг" ? "round" : "oval"} />{v}</button>)}</div>
             <h3>Размеры (см)</h3>
-            <div className="field-grid"><label>Ширина / диаметр<Input type="number" value={size} onChange={e => setSize(Number(e.target.value))} min={RUG_MIN_CM} max={RUG_MAX_CM} /><small>от {RUG_MIN_CM} до {RUG_MAX_CM} см</small></label>{shape === "Овал" && <label>Длина<Input type="number" value={length} onChange={e => setLength(Number(e.target.value))} min={RUG_MIN_CM} max={RUG_MAX_CM} /><small>от {RUG_MIN_CM} до {RUG_MAX_CM} см</small></label>}</div>{!calculation.inRange && <p className="calc-limit">Такой размер не шьём. Берём ковры от {RUG_MIN_CM} до {RUG_MAX_CM} см по каждой стороне.</p>}
+            <div className="field-grid"><label>Ширина / диаметр<Input type="number" value={size} onChange={e => setSize(readCentimeters(e.target.value))} min={RUG_MIN_CM} max={RUG_MAX_CM} /><small>от {RUG_MIN_CM} до {RUG_MAX_CM} см</small></label>{shape === "Овал" && <label>Длина<Input type="number" value={length} onChange={e => setLength(readCentimeters(e.target.value))} min={RUG_MIN_CM} max={RUG_MAX_CM} /><small>от {RUG_MIN_CM} до {RUG_MAX_CM} см</small></label>}</div>{!calculation.inRange && <p className="calc-limit">Такой размер не шьём. Берём ковры от {RUG_MIN_CM} до {RUG_MAX_CM} см по каждой стороне.</p>}
             <h3>Материал</h3>
             <div className="choice-row option-choices"><button className="selected" type="button">Натуральный джут</button></div>
-            <h3>Рисунок</h3>
-            <div className="choice-row option-choices">{["С узорами", "Без узора"].map(v => <button type="button" onClick={() => setPattern(v)} className={pattern === v ? "selected" : ""} key={v}>{v}</button>)}</div>
             <h3>Оттенок</h3>
             <div className="calc-colors"><button className="selected" type="button"><i style={{ background: "#d5bd91" }} />Натуральный</button></div>
             <h3>Дополнительные опции</h3>
@@ -512,7 +516,7 @@ export function CalculatorPage() {
             <label className="calc-check"><Checkbox defaultChecked />Я согласен с отклонением готового изделия ± 2 см</label>
           </div>
           <aside className="estimate-card">
-            <p>Примерная стоимость</p><strong>{calculation.inRange ? `${calculation.total.toLocaleString("ru-RU")} ₽` : "—"}</strong>{!calculation.inRange && <span className="calc-limit">Нужен размер от {RUG_MIN_CM} до {RUG_MAX_CM} см</span>}<div className="estimate-spec"><span>Ковёр</span><span>{shape}</span><span>{shape === "Овал" ? `${size} × ${length} см` : `Ø ${size} см`}</span><span>Натуральный джут</span><span>{pattern}</span>{backing && <span>Антискользящее покрытие</span>}</div><div className="estimate-lead"><Input value={leadName} onChange={e => setLeadName(e.target.value)} placeholder="Ваше имя" /><PhoneInput value={leadPhone} onValueChange={setLeadPhone} /></div><Button disabled={!calculation.inRange || !leadName || !isCompleteRuPhone(leadPhone) || requestSent} onClick={async () => { const response = await fetch("/api/requests", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "calculator", contact: { name: leadName, phone: leadPhone }, calculation: { shape, size, length, material: "Натуральный джут", pattern, color: "Натуральный", backing, ...calculation } }) }); setRequestSent(response.ok); }}>{requestSent ? "Заявка отправлена" : "Отправить заявку"} <ArrowRight /></Button><Image src="/images/products/w014/1.jpg" alt="Круглый джутовый ковёр" width={420} height={420} />
+            <p>Примерная стоимость</p><strong>{calculation.inRange ? `${calculation.total.toLocaleString("ru-RU")} ₽` : "—"}</strong>{!calculation.inRange && <span className="calc-limit">Нужен размер от {RUG_MIN_CM} до {RUG_MAX_CM} см</span>}<div className="estimate-spec"><span>Ковёр</span><span>{shape}</span><span>{shape === "Овал" ? `${size === "" ? "—" : size} × ${length === "" ? "—" : length} см` : `Ø ${size === "" ? "—" : size} см`}</span><span>Натуральный джут</span>{backing && <span>Антискользящее покрытие</span>}</div><div className="estimate-lead"><Input value={leadName} onChange={e => setLeadName(e.target.value)} placeholder="Ваше имя" /><PhoneInput value={leadPhone} onValueChange={setLeadPhone} /></div><Button disabled={!calculation.inRange || !leadName || !isCompleteRuPhone(leadPhone) || requestSent} onClick={async () => { const response = await fetch("/api/requests", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "calculator", contact: { name: leadName, phone: leadPhone }, calculation: { shape, size: sizeNumber, length: lengthNumber, material: "Натуральный джут", color: "Натуральный", backing, ...calculation } }) }); setRequestSent(response.ok); }}>{requestSent ? "Заявка отправлена" : "Отправить заявку"} <ArrowRight /></Button><Image src="/images/products/w014/1.jpg" alt="Круглый джутовый ковёр" width={420} height={420} />
           </aside>
         </div>
       </section>
@@ -781,7 +785,7 @@ function InfoHero({ title, subtitle, image = "/images/hero-dining.png", imagePos
 export function DeliveryPage() {
   return (
     <Page>
-      <InfoHero title="Доставка" subtitle="По Ульяновску привозим бесплатно, по России — до пункта выдачи или курьером" />
+      <InfoHero title="Доставка" subtitle="По Ульяновску привозим бесплатно, по России — до пункта выдачи или курьером" image="/images/interiors/06-bedroom.jpg" imagePosition="center 78%" />
       <section className="shell info-layout delivery-page">
         <div className="info-main">
           <p className="eyebrow">Сразу по делу</p>
@@ -884,7 +888,7 @@ export function CustomPage() {
 export function PaymentPage() {
   return (
     <Page>
-      <InfoHero title="Оплата" subtitle="Корзина, доставка и оплата онлайн" />
+      <InfoHero title="Оплата" subtitle="Корзина, доставка и оплата онлайн" image="/images/interiors/01-kover-150.jpg" imagePosition="center 62%" />
       <section className="shell payment-section">
         <div>
           <p className="eyebrow">Как это устроено</p>
@@ -928,7 +932,7 @@ export function ContactsPage() {
   }
   return (
     <Page>
-      <InfoHero title="Контакты" subtitle="Всегда готовы помочь с выбором и заказом" />
+      <InfoHero title="Контакты" subtitle="Всегда готовы помочь с выбором и заказом" image="/images/about/home.jpg" imagePosition="center 58%" />
       <section className="shell contacts-layout">
         <div className="contact-details"><p className="eyebrow">Связаться с нами</p><h2>Давайте обсудим ваш будущий уют</h2><p>Расскажем об изделиях, поможем подобрать размер и рассчитаем индивидуальный заказ.</p><div className="about-actions"><MessengerButtons /></div><div><a href={PHONE_HREF}><span><MessageCircle /></span><b>{PHONE_DISPLAY}<small>пн–пт, 10:00–19:00 (МСК)</small></b></a><a href={CONTACT_MAILTO}><span><Mail /></span><b>{CONTACT_EMAIL}<small>Ответим в течение рабочего дня</small></b></a><p><span><MapPin /></span><b>г. Ульяновск, ул. Карла Либкнехта, д. 5<small>Россия</small></b></p></div><div className="contact-socials">{socialLinks.map(item => <a key={item.label} href={item.href} target="_blank" rel="noopener noreferrer">{item.name}</a>)}</div></div>
         <form className="contact-form" onSubmit={submitContact}><span>Сообщение</span><h3>Ответим на ваш вопрос</h3><label>Ваше имя<Input name="name" required placeholder="Мария" /></label><label>Телефон<PhoneInput name="phone" required /></label><label>E-mail<Input name="email" type="email" placeholder="mail@example.ru" /></label><label>Сообщение<textarea name="message" required placeholder="Расскажите, чем мы можем помочь" /></label><label className="calc-check"><Checkbox defaultChecked />Согласен с политикой конфиденциальности</label><Button type="submit" disabled={sending || sent}>{sent ? "Сообщение отправлено" : sending ? "Отправляем..." : "Отправить сообщение"} <ArrowRight /></Button></form>

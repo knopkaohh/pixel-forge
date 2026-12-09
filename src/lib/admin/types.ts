@@ -1,6 +1,7 @@
 export const ORDER_STATUSES = [
   "Новый",
   "Оплачен",
+  "Отмена",
   "В обработке",
   "Отправлен",
   "Доставлен",
@@ -9,7 +10,8 @@ export const ORDER_STATUSES = [
 export function normalizeOrderStatus(status: string) {
   if (status === "Доставлен" || status === "Закрыта") return "Доставлен";
   if (status === "Отправлен") return "Отправлен";
-  if (status === "Оплачен") return "Оплачен";
+  if (status === "Оплачен" || status === "Оплачено") return "Оплачен";
+  if (status === "Отмена") return "Отмена";
   if (status === "Новый" || status === "Новая") return "Новый";
   return "В обработке";
 }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { inboxFromPayload } from "@/lib/admin/inbox";
 import { withStore } from "@/lib/admin/store";
 import { createOzonPayment } from "@/lib/ozon-pay";
+import { notifyTelegram } from "@/lib/telegram";
 
 export async function POST(request: NextRequest) {
   try {
@@ -24,6 +25,7 @@ export async function POST(request: NextRequest) {
       await withStore(store => {
         store.inbox.unshift(item);
       });
+      await notifyTelegram(item).catch(() => null);
     }
 
     const webhook = process.env.REQUEST_WEBHOOK_URL;
