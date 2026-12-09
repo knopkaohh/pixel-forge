@@ -21,6 +21,9 @@ if (is_file($local)) {
         foreach (["ozon_access_key", "ozon_secret_key", "ozon_notification_key", "site_url", "telegram_bot_token", "telegram_chat_id"] as $key) {
             if (isset($extra[$key]) && is_string($extra[$key]) && $extra[$key] !== "") $config[$key] = $extra[$key];
         }
+        if (isset($extra["telegram_chat_ids"]) && is_array($extra["telegram_chat_ids"])) {
+            $config["telegram_chat_ids"] = array_values(array_filter(array_map("strval", $extra["telegram_chat_ids"])));
+        }
     }
 }
 

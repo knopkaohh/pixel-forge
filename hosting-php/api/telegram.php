@@ -51,21 +51,24 @@ function telegram_unchunk(string $body): string
     return $out;
 }
 
-function telegram_find_chat(string $token): string
+function telegram_add_chat(array &$chats, mixed $id): void
 {
-    $data = telegram_api($token, "getUpdates?timeout=0");
-    $chat = "";
-    foreach (($data["result"] ?? []) as $update) {
-        if (!is_array($update)) continue;
-        $message = $update["message"] ?? $update["edited_message"] ?? null;
-        if (!is_array($message) || !is_array($message["chat"] ?? null)) continue;
-        $id = $message["chat"]["id"] ?? "";
-        if ($id !== "") $chat = (string) $id;
-    }
-    return $chat;
+    $id = trim((string) $id);
+    if ($id !== "" && !in_array($id, $chats, true)) $chats[] = $id;
 }
 
-function telegram_remember_chat(string $chat): void
+function telegram_private_id(array $update): string
+{
+    foreach (["message", "edited_message", "my_chat_member"] as $key) {
+        $chat = $update[$key]["chat"] ?? null;
+        if (!is_array($chat) || ($chat["type"] ?? "") !== "private") continue;
+        $id = $chat["id"] ?? "";
+        if ($id !== "") return (string) $id;
+    }
+    return "";
+}
+
+function telegram_remember_chats(array $chats): void
 {
     $file = dirname(__DIR__) . "/config.local.json";
     $current = [];
@@ -73,8 +76,32 @@ function telegram_remember_chat(string $chat): void
         $parsed = json_decode((string) file_get_contents($file), true);
         if (is_array($parsed)) $current = $parsed;
     }
-    $current["telegram_chat_id"] = $chat;
+    $current["telegram_chat_ids"] = array_values($chats);
+    if ($chats !== [] && empty($current["telegram_chat_id"])) $current["telegram_chat_id"] = $chats[0];
     @file_put_contents($file, json_encode($current, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT));
+}
+
+function telegram_chats(array $config, string $token): array
+{
+    $chats = [];
+    telegram_add_chat($chats, $config["telegram_chat_id"] ?? "");
+    foreach (($config["telegram_chat_ids"] ?? []) as $id) telegram_add_chat($chats, $id);
+    $file = dirname(__DIR__) . "/config.local.json";
+    if (is_file($file)) {
+        $parsed = json_decode((string) file_get_contents($file), true);
+        if (is_array($parsed)) {
+            telegram_add_chat($chats, $parsed["telegram_chat_id"] ?? "");
+            foreach (($parsed["telegram_chat_ids"] ?? []) as $id) telegram_add_chat($chats, $id);
+        }
+    }
+    $known = $chats;
+    $data = telegram_api($token, "getUpdates?timeout=0");
+    foreach (($data["result"] ?? []) as $update) {
+        if (!is_array($update)) continue;
+        telegram_add_chat($chats, telegram_private_id($update));
+    }
+    if ($chats !== $known) telegram_remember_chats($chats);
+    return $chats;
 }
 
 function telegram_text(array $item): string
@@ -128,18 +155,18 @@ function telegram_notify(array $config, array $item): bool
     @mail("meryjute@bk.ru", "=?UTF-8?B?" . base64_encode($subject) . "?=", $text, $headers);
     $token = text($config["telegram_bot_token"] ?? "");
     if ($token === "") return false;
-    $chat = text($config["telegram_chat_id"] ?? "");
-    if ($chat === "") {
-        $chat = telegram_find_chat($token);
-        if ($chat !== "") telegram_remember_chat($chat);
+    $chats = telegram_chats($config, $token);
+    if ($chats === []) return false;
+    $delivered = false;
+    foreach ($chats as $chat) {
+        $result = telegram_api($token, "sendMessage", [
+            "chat_id" => $chat,
+            "text" => $text,
+            "disable_web_page_preview" => true,
+        ]);
+        if (($result["ok"] ?? false) === true) $delivered = true;
     }
-    if ($chat === "") return false;
-    $result = telegram_api($token, "sendMessage", [
-        "chat_id" => $chat,
-        "text" => $text,
-        "disable_web_page_preview" => true,
-    ]);
-    return ($result["ok"] ?? false) === true;
+    return $delivered;
 }
 
 function kind_subject(array $item): string

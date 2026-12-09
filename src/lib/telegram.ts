@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { InboxItem } from "@/lib/admin/types";
 
-type TelegramConfig = { token: string; chatId: string };
+type TelegramConfig = { token: string; chatIds: string[] };
 
 function configFile() {
   return path.join(process.cwd(), "hosting-php/config.local.json");
@@ -11,12 +11,17 @@ function configFile() {
 function readTelegramConfig(): TelegramConfig {
   try {
     const parsed = JSON.parse(readFileSync(configFile(), "utf8")) as Record<string, unknown>;
+    const chatIds = new Set<string>();
+    if (typeof parsed.telegram_chat_id === "string" && parsed.telegram_chat_id) chatIds.add(parsed.telegram_chat_id);
+    if (Array.isArray(parsed.telegram_chat_ids)) {
+      for (const id of parsed.telegram_chat_ids) if (id !== undefined && String(id) !== "") chatIds.add(String(id));
+    }
     return {
       token: typeof parsed.telegram_bot_token === "string" ? parsed.telegram_bot_token : "",
-      chatId: typeof parsed.telegram_chat_id === "string" ? parsed.telegram_chat_id : "",
+      chatIds: [...chatIds],
     };
   } catch {
-    return { token: "", chatId: "" };
+    return { token: "", chatIds: [] };
   }
 }
 
@@ -30,19 +35,27 @@ async function telegramApi(token: string, method: string, body?: Record<string, 
   return response.json().catch(() => ({})) as Promise<Record<string, unknown>>;
 }
 
-async function findChat(token: string) {
-  const data = await telegramApi(token, "getUpdates?timeout=0");
-  const updates = Array.isArray(data.result) ? data.result as Record<string, unknown>[] : [];
-  let chat = "";
-  for (const update of updates) {
-    const message = (update.message || update.edited_message) as Record<string, unknown> | undefined;
-    const entry = message?.chat as Record<string, unknown> | undefined;
-    if (entry?.id !== undefined && entry.id !== "") chat = String(entry.id);
+function privateChatId(update: Record<string, unknown>) {
+  for (const key of ["message", "edited_message", "my_chat_member"]) {
+    const source = update[key] as Record<string, unknown> | undefined;
+    const entry = source?.chat as Record<string, unknown> | undefined;
+    if (entry?.type === "private" && entry.id !== undefined && entry.id !== "") return String(entry.id);
   }
-  return chat;
+  return "";
 }
 
-function rememberChat(chatId: string) {
+async function findChats(token: string) {
+  const data = await telegramApi(token, "getUpdates?timeout=0");
+  const updates = Array.isArray(data.result) ? data.result as Record<string, unknown>[] : [];
+  const chats: string[] = [];
+  for (const update of updates) {
+    const id = privateChatId(update);
+    if (id && !chats.includes(id)) chats.push(id);
+  }
+  return chats;
+}
+
+function rememberChats(chatIds: string[]) {
   const file = configFile();
   let current: Record<string, unknown> = {};
   try {
@@ -50,7 +63,8 @@ function rememberChat(chatId: string) {
   } catch {
     current = {};
   }
-  current.telegram_chat_id = chatId;
+  current.telegram_chat_ids = chatIds;
+  if (chatIds.length && !current.telegram_chat_id) current.telegram_chat_id = chatIds[0];
   writeFileSync(file, JSON.stringify(current, null, 2));
 }
 
@@ -78,11 +92,12 @@ function messageText(item: InboxItem) {
 export async function notifyTelegram(item: InboxItem) {
   const config = readTelegramConfig();
   if (!config.token) return;
-  let chatId = config.chatId;
-  if (!chatId) {
-    chatId = await findChat(config.token);
-    if (chatId) rememberChat(chatId);
-  }
-  if (!chatId) return;
-  await telegramApi(config.token, "sendMessage", { chat_id: chatId, text: messageText(item), disable_web_page_preview: true });
+  const discovered = await findChats(config.token).catch(() => [] as string[]);
+  const chatIds = [...new Set([...config.chatIds, ...discovered])];
+  if (discovered.some(id => !config.chatIds.includes(id))) rememberChats(chatIds);
+  if (!chatIds.length) return;
+  const text = messageText(item);
+  await Promise.all(chatIds.map(chatId => (
+    telegramApi(config.token, "sendMessage", { chat_id: chatId, text, disable_web_page_preview: true }).catch(() => null)
+  )));
 }
