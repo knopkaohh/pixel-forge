@@ -112,8 +112,20 @@ export function ozonExtId(body: Record<string, unknown>) {
 }
 
 export async function ozonOrderIsPaid(extId: string) {
+  return (await ozonStoredStatus(extId)) === "Оплачен";
+}
+
+export async function ozonStoredStatus(extId: string) {
   const config = readOzonConfig();
-  if (!config.accessKey || !extId) return false;
+  if (!config.accessKey || !extId) return "";
   const status = await ozonApi(config.accessKey, "getOrderStatus", { extId });
-  return status.status === "STATUS_PAID";
+  if (status.status === "STATUS_PAID") return "Оплачен";
+  if (status.status === "STATUS_CANCELED" || status.status === "STATUS_EXPIRED" || status.status === "STATUS_REFUNDED") return "Отмена";
+  return "";
+}
+
+export function paymentLabel(status: string) {
+  if (status === "Оплачен" || status === "Оплачено") return "Оплачено";
+  if (status === "Отмена") return "Отмена";
+  return "Ожидает оплату";
 }

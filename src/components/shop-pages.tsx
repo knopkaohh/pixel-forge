@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ExternalLink, Heart, Minus, PackageCheck, Plus, ShoppingBag, Trash2, UserRound } from "lucide-react";
 import { Header, Footer } from "@/components/site";
 import { useShop, type Order } from "@/components/shop-provider";
@@ -32,14 +32,18 @@ export function CartPage() {
   </ShopPage>;
 }
 
-function usePaymentNote() {
-  const [note, setNote] = useState("");
+function usePaymentResult() {
+  const [result, setResult] = useState("");
   useEffect(() => {
-    const payment = new URLSearchParams(window.location.search).get("payment");
-    if (payment === "success") setNote("Оплата прошла. Если статус ещё не сменился, обновите страницу через минуту.");
-    if (payment === "failed") setNote("Оплата не прошла. Заказ сохранён — его можно оплатить ещё раз.");
+    setResult(new URLSearchParams(window.location.search).get("payment") || "");
   }, []);
-  return note;
+  return result;
+}
+
+function paymentLabel(status: string) {
+  if (status === "Оплачен" || status === "Оплачено") return "Оплачено";
+  if (status === "Отмена") return "Отмена";
+  return "Ожидает оплату";
 }
 
 function OrderPayment({ id, total }: { id: string; total: number }) {
@@ -50,7 +54,7 @@ function OrderPayment({ id, total }: { id: string; total: number }) {
       .then(response => response.json())
       .then(data => {
         if (typeof data?.payUrl === "string") setPayUrl(data.payUrl);
-        if (data?.status === "Оплачен") setPaid(true);
+        if (data?.status === "Оплачен" || data?.status === "Оплачено") setPaid(true);
       })
       .catch(() => null);
   }, [id]);
@@ -73,7 +77,7 @@ export function CheckoutPage() {
   const [pickup, setPickup] = useState("СДЭК · ул. Гончарова, 23");
   const [order, setOrder] = useState<Order | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const paymentNote = usePaymentNote();
+  const paymentResult = usePaymentResult();
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -119,7 +123,7 @@ export function CheckoutPage() {
             <p className="eyebrow">Оплата</p>
             <h2>Одна сумма за весь заказ</h2>
             <p>Платите один раз на странице Ozon: картой или через СБП. Отдельной оплаты по каждому изделию нет.</p>
-            {paymentNote && <p>{paymentNote}</p>}
+            {paymentResult === "failed" && <p>Оплата не прошла. Заказ сохранён — его можно оплатить ещё раз.</p>}
             <OrderPayment id={order.id} total={order.total} />
           </div>
           <aside>
@@ -140,7 +144,7 @@ export function CheckoutPage() {
   if (!cart.length) return <ShopPage><section className="shell cart-layout"><EmptyState icon={<ShoppingBag />} title="Нечего оформлять" text="Сначала добавьте хотя бы одно изделие в корзину." action="Перейти в каталог" /></section></ShopPage>;
 
   return <ShopPage><section className="shell shop-heading"><p>Корзина / Оформление</p><h1>Оформление заказа</h1><span>Остался один шаг</span></section>
-    {paymentNote && <p className="shell">{paymentNote}</p>}
+    {paymentResult === "failed" && <p className="shell">Оплата не прошла. Заказ сохранён — его можно оплатить ещё раз.</p>}
     <form className="shell checkout-layout" onSubmit={submit}><div className="checkout-form">
       <section><b>01</b><div><h2>Получатель</h2><div className="checkout-fields"><label>Имя<Input name="name" required placeholder="Мария" /></label><label>Телефон<PhoneInput name="phone" required /></label><label>E-mail<Input name="email" required type="email" placeholder="mail@example.ru" /></label></div></div></section>
       <section><b>02</b><div><h2>Способ доставки</h2><div className="delivery-options">{["СДЭК", "Ozon"].map(value => <button type="button" onClick={() => { setDelivery(value); setPickup(value === "СДЭК" ? "СДЭК · ул. Гончарова, 23" : "Ozon · ул. Радищева, 71"); }} className={delivery === value ? "selected" : ""} key={value}><i>{delivery === value && "✓"}</i><span><b>{value}</b><small>Доставка до пункта выдачи</small></span></button>)}</div><label className="pickup-field">Пункт выдачи<select value={pickup} onChange={event => setPickup(event.target.value)}>{delivery === "СДЭК" ? <><option>СДЭК · ул. Гончарова, 23</option><option>СДЭК · пр-т Нариманова, 64</option></> : <><option>Ozon · ул. Радищева, 71</option><option>Ozon · ул. Федерации, 11</option></>}</select></label></div></section>
@@ -157,9 +161,30 @@ export function FavoritesPage() {
 }
 
 export function AccountPage() {
-  const { orders, favorites } = useShop();
-  const paymentNote = usePaymentNote();
-  return <ShopPage><section className="shell shop-heading"><p>Главная / Личный кабинет</p><h1>Личный кабинет</h1><span>Ваши заказы и сохранённые изделия</span>{paymentNote && <p>{paymentNote}</p>}</section>
-    <section className="shell account-layout"><aside><UserRound /><h3>Гость</h3><p>История сохраняется на этом устройстве</p><Link href="/favorites"><Heart />Избранное <b>{favorites.length}</b></Link><Link href="/cart"><ShoppingBag />Корзина</Link></aside><div className="order-history"><h2>История заказов</h2>{orders.length === 0 ? <div className="history-empty"><PackageCheck /><h3>Заказов пока нет</h3><p>После оформления они появятся здесь.</p><Button render={<Link href="/catalog" />}>Перейти в каталог</Button></div> : orders.map(order => <article key={order.id}><div><span><b>{order.id}</b><small>{new Date(order.createdAt).toLocaleDateString("ru-RU")}</small></span><i>{order.status}</i><strong>{price(order.total)}</strong></div><p>{order.items.map(item => `${item.name}${item.option ? `, ${item.option}` : ""} × ${item.quantity}`).join(", ")}</p><small>{order.customer.delivery}: {order.customer.pickupPoint}</small><OrderPayment id={order.id} total={order.total} /></article>)}</div></section>
+  const { orders, favorites, updateOrderStatus } = useShop();
+  const paymentResult = usePaymentResult();
+  const orderKey = orders.map(order => order.id).join(",");
+  const updateStatus = useRef(updateOrderStatus);
+  updateStatus.current = updateOrderStatus;
+  useEffect(() => {
+    if (!orderKey) return;
+    const ids = orderKey.split(",");
+    fetch("/api/order-status", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids }) })
+      .then(response => response.json())
+      .then(data => {
+        const statuses = data?.statuses;
+        if (!statuses || typeof statuses !== "object") return;
+        for (const id of ids) {
+          const status = statuses[id];
+          if (typeof status === "string" && status) updateStatus.current(id, status);
+        }
+      })
+      .catch(() => null);
+  }, [orderKey]);
+  return <ShopPage>
+    <section className="shell shop-heading"><p>Главная / Личный кабинет</p><h1>Личный кабинет</h1><span>Ваши заказы и сохранённые изделия</span></section>
+    {paymentResult === "success" && <section className="shell"><div className="payment-thanks"><span>✓</span><div><h2>Спасибо за заказ</h2><p>Оплата прошла. Мы получили заказ и напишем, когда передадим его в доставку.</p></div></div></section>}
+    {paymentResult === "failed" && <section className="shell"><div className="payment-thanks failed"><span>!</span><div><h2>Оплата не прошла</h2><p>Деньги не списались. Заказ сохранён — его можно оплатить ещё раз.</p></div></div></section>}
+    <section className="shell account-layout"><aside><UserRound /><h3>Гость</h3><p>История сохраняется на этом устройстве</p><Link href="/favorites"><Heart />Избранное <b>{favorites.length}</b></Link><Link href="/cart"><ShoppingBag />Корзина</Link></aside><div className="order-history"><h2>История заказов</h2>{orders.length === 0 ? <div className="history-empty"><PackageCheck /><h3>Заказов пока нет</h3><p>После оформления они появятся здесь.</p><Button render={<Link href="/catalog" />}>Перейти в каталог</Button></div> : orders.map(order => { const label = paymentLabel(order.status); return <article key={order.id}><div><span><b>{order.id}</b><small>{new Date(order.createdAt).toLocaleDateString("ru-RU")}</small></span><i className={label === "Оплачено" ? "is-paid" : label === "Отмена" ? "is-cancel" : "is-wait"}>{label}</i><strong>{price(order.total)}</strong></div><p>{order.items.map(item => `${item.name}${item.option ? `, ${item.option}` : ""} × ${item.quantity}`).join(", ")}</p><small>{order.customer.delivery}: {order.customer.pickupPoint}</small><OrderPayment id={order.id} total={order.total} /></article>; })}</div></section>
   </ShopPage>;
 }

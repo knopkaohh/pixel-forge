@@ -108,7 +108,22 @@ function ozon_ext_id(array $body): string
 
 function ozon_is_paid(array $config, string $extId): bool
 {
-    if ($extId === "" || !ozon_ready($config)) return false;
+    return ozon_stored_status($config, $extId) === "Оплачен";
+}
+
+function ozon_stored_status(array $config, string $extId): string
+{
+    if ($extId === "" || !ozon_ready($config)) return "";
     $status = ozon_api($config, "getOrderStatus", ["extId" => $extId]);
-    return ($status["status"] ?? "") === "STATUS_PAID";
+    $code = text($status["status"] ?? "");
+    if ($code === "STATUS_PAID") return "Оплачен";
+    if (in_array($code, ["STATUS_CANCELED", "STATUS_EXPIRED", "STATUS_REFUNDED"], true)) return "Отмена";
+    return "";
+}
+
+function payment_label(string $status): string
+{
+    if ($status === "Оплачен" || $status === "Оплачено") return "Оплачено";
+    if ($status === "Отмена") return "Отмена";
+    return "Ожидает оплату";
 }
