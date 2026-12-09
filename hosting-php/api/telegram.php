@@ -3,17 +3,42 @@
 function telegram_api(string $token, string $method, array $body = []): array
 {
     if ($token === "") return [];
-    $context = stream_context_create([
-        "http" => [
-            "method" => $body === [] ? "GET" : "POST",
-            "header" => "Content-Type: application/json\r\n",
-            "content" => $body === [] ? "" : json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-            "timeout" => 4,
-            "ignore_errors" => true,
-        ],
-    ]);
-    $raw = @file_get_contents("https://api.telegram.org/bot" . $token . "/" . $method, false, $context);
-    $parsed = json_decode((string) $raw, true);
+    $url = "https://api.telegram.org/bot" . $token . "/" . $method;
+    $payload = $body === [] ? "" : json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $raw = "";
+    if (function_exists("curl_init")) {
+        $ch = curl_init($url);
+        $options = [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_TIMEOUT => 8,
+            CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+            CURLOPT_HTTPHEADER => ["Content-Type: application/json"],
+        ];
+        if ($payload !== "") {
+            $options[CURLOPT_POST] = true;
+            $options[CURLOPT_POSTFIELDS] = $payload;
+        }
+        curl_setopt_array($ch, $options);
+        $result = curl_exec($ch);
+        curl_close($ch);
+        if (is_string($result) && $result !== "") $raw = $result;
+    }
+    if ($raw === "") {
+        $context = stream_context_create([
+            "http" => [
+                "method" => $payload === "" ? "GET" : "POST",
+                "header" => "Content-Type: application/json\r\n",
+                "content" => $payload,
+                "timeout" => 8,
+                "ignore_errors" => true,
+            ],
+            "socket" => ["bindto" => "0.0.0.0:0"],
+        ]);
+        $fallback = @file_get_contents($url, false, $context);
+        if (is_string($fallback)) $raw = $fallback;
+    }
+    $parsed = json_decode($raw, true);
     return is_array($parsed) ? $parsed : [];
 }
 
@@ -88,6 +113,10 @@ function telegram_text(array $item): string
 
 function telegram_notify(array $config, array $item): void
 {
+    $text = telegram_text($item);
+    $subject = kind_subject($item);
+    $headers = "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nFrom: Мэри Джут <noreply@mary-jute.ru>\r\n";
+    @mail("meryjute@bk.ru", "=?UTF-8?B?" . base64_encode($subject) . "?=", $text, $headers);
     $token = text($config["telegram_bot_token"] ?? "");
     if ($token === "") return;
     $chat = text($config["telegram_chat_id"] ?? "");
@@ -98,7 +127,15 @@ function telegram_notify(array $config, array $item): void
     if ($chat === "") return;
     telegram_api($token, "sendMessage", [
         "chat_id" => $chat,
-        "text" => telegram_text($item),
+        "text" => $text,
         "disable_web_page_preview" => true,
     ]);
+}
+
+function kind_subject(array $item): string
+{
+    $kind = (string) ($item["kind"] ?? "");
+    if ($kind === "order") return "Новый заказ с сайта";
+    if ($kind === "calculator") return "Заявка с калькулятора";
+    return "Сообщение с сайта";
 }
