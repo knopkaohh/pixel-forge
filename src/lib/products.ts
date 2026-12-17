@@ -50,6 +50,8 @@ export type CartProduct = {
   price: number;
   image: string;
   sku?: string;
+  slug?: string;
+  sizeLabel?: string;
   option?: string;
   payUrl?: string;
 };
@@ -252,6 +254,8 @@ export function toCartItem(product: CatalogProduct, variantItem?: ProductVariant
     id,
     name: chosen && product.variants.length > 1 ? `${product.name}, ${chosen.label}` : product.name,
     sku: product.sku,
+    slug: product.slug,
+    sizeLabel: chosen?.label || product.sizeLabel,
     option: backing ? "Антискользящее покрытие" : undefined,
     price: (chosen?.price ?? product.price) + (backing ? BACKING_PRICE : 0),
     image: chosen?.images[0] ?? product.image,
