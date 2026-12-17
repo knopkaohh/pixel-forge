@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { AppShell } from "@/components/app-shell";
+import { organizationJsonLd } from "@/lib/seo";
 import { SITE_HOST, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
@@ -7,11 +8,9 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: "Мэри Джут — интерьерные изделия из джута",
   description: "Ковры, корзины, панно и декор ручной работы из натурального джута.",
-  alternates: { canonical: "/" },
   openGraph: {
     type: "website",
     locale: "ru_RU",
-    url: SITE_URL,
     siteName: "Мэри Джут",
     title: "Мэри Джут — интерьерные изделия из джута",
     description: "Ковры, корзины, панно и декор ручной работы из натурального джута.",
@@ -37,6 +36,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ru">
       <body className="is-loading">
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd()) }} />
         <AppShell>{children}</AppShell>
       </body>
     </html>

@@ -2,6 +2,14 @@ DirectoryIndex index.html index.php
 Options -Indexes
 RewriteEngine On
 
+# Main mirror for search engines: https://mary-jute.ru without www.
+RewriteCond %{HTTP_HOST} ^www\. [NC]
+RewriteRule ^ https://mary-jute.ru%{REQUEST_URI} [R=301,L]
+
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !https
+RewriteRule ^ https://mary-jute.ru%{REQUEST_URI} [R=301,L]
+
 RewriteRule ^config\.php$ - [F,L]
 RewriteRule ^config\.local\.json$ - [F,L]
 RewriteRule ^router\.php$ - [F,L]

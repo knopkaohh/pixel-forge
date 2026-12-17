@@ -1,6 +1,8 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ProductPage } from "@/components/site";
 import { comingSoonItems, getProduct, products, resolveProductSlug } from "@/lib/products";
+import { pageMeta, productJsonLd } from "@/lib/seo";
 
 export function generateStaticParams() {
   return [
@@ -12,6 +14,18 @@ export function generateStaticParams() {
   ];
 }
 
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const product = getProduct(resolveProductSlug(slug));
+  if (!product) return pageMeta(`/product/${slug}`, "Товар — Мэри Джут", "Изделие из натурального джута.");
+  const description = product.description.split("\n")[0].slice(0, 180);
+  return pageMeta(`/product/${product.slug}`, `${product.name} — Мэри Джут`, description);
+}
+
 export default async function Product({
   params,
 }: {
@@ -19,6 +33,12 @@ export default async function Product({
 }) {
   const { slug } = await params;
   const resolved = resolveProductSlug(slug);
-  if (!getProduct(resolved) && process.env.NEXT_OUTPUT === "export") notFound();
-  return <ProductPage slug={resolved} />;
+  const product = getProduct(resolved);
+  if (!product && process.env.NEXT_OUTPUT === "export") notFound();
+  return (
+    <>
+      {product && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd(product)) }} />}
+      <ProductPage slug={resolved} />
+    </>
+  );
 }

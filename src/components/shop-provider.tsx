@@ -23,6 +23,7 @@ export type Order = {
     name: string;
     phone: string;
     email: string;
+    company: string;
     comment: string;
     delivery: string;
     pickupPoint: string;

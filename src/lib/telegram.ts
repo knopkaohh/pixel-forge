@@ -1,6 +1,10 @@
+import { setDefaultResultOrder } from "node:dns";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { InboxItem } from "@/lib/admin/types";
+import { formatInboxMessage } from "@/lib/notify-text";
+
+setDefaultResultOrder("ipv4first");
 
 type TelegramConfig = { token: string; chatIds: string[] };
 
@@ -69,24 +73,7 @@ function rememberChats(chatIds: string[]) {
 }
 
 function messageText(item: InboxItem) {
-  const who = [item.customer.name || "без имени", item.customer.phone].filter(Boolean).join(", ");
-  if (item.kind === "order") {
-    const payload = item.payload;
-    const products = Array.isArray(payload.items) ? payload.items as Record<string, unknown>[] : [];
-    const lines = [`Новый заказ ${item.id}`, who];
-    for (const product of products) lines.push(`${String(product.name || "Изделие")} × ${Number(product.quantity) || 1}`);
-    if (typeof item.total === "number") lines.push(`Сумма: ${item.total} ₽`);
-    const customer = payload.customer && typeof payload.customer === "object" ? payload.customer as Record<string, unknown> : {};
-    if (typeof customer.delivery === "string" && customer.delivery) lines.push(`Доставка: ${customer.delivery}`);
-    return lines.join("\n");
-  }
-  if (item.kind === "calculator") {
-    const calculation = item.payload.calculation && typeof item.payload.calculation === "object" ? item.payload.calculation as Record<string, unknown> : {};
-    const shape = String(calculation.shape || "");
-    const measure = shape === "Овал" ? `${calculation.size}×${calculation.length} см` : `Ø ${calculation.size} см`;
-    return [`Заявка с калькулятора`, who, `${shape} ${measure}`.trim(), typeof calculation.total === "number" ? `Сумма: ${calculation.total} ₽` : ""].filter(Boolean).join("\n");
-  }
-  return [`Сообщение с сайта`, who, item.comment].filter(Boolean).join("\n");
+  return formatInboxMessage(item);
 }
 
 export async function notifyTelegram(item: InboxItem) {
